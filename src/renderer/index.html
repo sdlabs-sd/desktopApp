@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'"
+    />
+    <title>Call Assistant</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="dot" id="recDot"></span>
+        <h1>Call Assistant</h1>
+        <span class="timer" id="timer">00:00</span>
+      </div>
+      <div class="status" id="sttStatus">Speech model: starting…</div>
+      <div class="actions">
+        <button id="startBtn" class="primary">Start listening</button>
+        <button id="stopBtn" class="danger" disabled>Stop &amp; create MOM</button>
+        <button id="settingsBtn" class="ghost" title="Settings &amp; API keys">Settings</button>
+      </div>
+    </header>
+
+    <div class="banner" id="keyBanner" hidden>
+      API keys missing: <span id="missingKeys"></span>. Open <b>Settings</b> to add them.
+    </div>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="live">Live call</button>
+      <button class="tab" data-tab="mom">Minutes of meeting</button>
+    </nav>
+
+    <main id="tab-live" class="tabpanel live">
+      <section class="col transcript-col">
+        <div class="panel">
+          <label for="context" class="label">Call context (optional, improves suggestions)</label>
+          <textarea
+            id="context"
+            rows="3"
+            placeholder="e.g. Discovery call with Acme about migrating their billing to our platform. My goal: agree on a 4-week pilot."
+          ></textarea>
+          <div class="sources">
+            <label><input type="checkbox" id="srcMic" checked /> My microphone</label>
+            <label><input type="checkbox" id="srcSys" checked /> Call audio (system sound)</label>
+          </div>
+          <button type="button" id="micBtn" class="mic-chip" title="Click to pause or resume recording your voice">Mic follows your call's mute button</button>
+          <div class="meters">
+            <div class="meter"><span>Me</span><div class="bar"><i id="lvlMe"></i></div></div>
+            <div class="meter"><span>Others</span><div class="bar"><i id="lvlOthers"></i></div></div>
+          </div>
+        </div>
+        <div class="panel grow">
+          <div class="panel-head">
+            <h2>Transcript</h2>
+            <span class="muted" id="pendingCount"></span>
+          </div>
+          <div id="transcript" class="transcript">
+            <p class="empty">Press <b>Start listening</b> when your call begins. Use headphones for the cleanest transcript.</p>
+          </div>
+          <form id="noteForm" class="inline-form">
+            <input id="noteInput" placeholder="Add a manual note to the transcript…" autocomplete="off" />
+            <button type="submit" class="ghost">Add</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="col insights-col">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Live insights</h2>
+            <div>
+              <span class="muted" id="insightsMeta"></span>
+              <button id="refreshBtn" class="ghost small" disabled>Refresh now</button>
+            </div>
+          </div>
+          <div class="summary" id="summary"><span class="muted">Insights appear here during the call.</span></div>
+        </div>
+        <div class="cards">
+          <div class="card accent"><h3>Suggested approaches</h3><ul id="approaches"></ul></div>
+          <div class="card answer"><h3>What I have to answer</h3><ul id="answers"></ul></div>
+          <div class="card"><h3>Questions to ask</h3><ul id="questions"></ul></div>
+          <div class="card"><h3>Action items</h3><ul id="actions"></ul></div>
+          <div class="card"><h3>Decisions</h3><ul id="decisions"></ul></div>
+          <div class="card warn"><h3>Risks &amp; concerns</h3><ul id="risks"></ul></div>
+          <div class="card screen"><h3>On screen <small class="muted" id="screenMeta"></small></h3><div id="screenNow" class="muted">The screen is read during calls (Settings → Screen reading).</div></div>
+        </div>
+        <div class="panel">
+          <h2>Ask the copilot</h2>
+          <form id="askForm" class="inline-form">
+            <input id="askInput" placeholder="e.g. How should I respond to their pricing objection?" autocomplete="off" />
+            <button type="submit" class="primary">Ask</button>
+          </form>
+          <div id="askAnswer" class="answer"></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="tab-mom" class="tabpanel mom" hidden>
+      <div class="panel grow">
+        <div class="panel-head">
+          <h2>Minutes of meeting</h2>
+          <div class="actions">
+            <button id="regenBtn" class="ghost small" disabled>Regenerate</button>
+            <button id="copyBtn" class="ghost small" disabled>Copy Markdown</button>
+            <button id="openBtn" class="ghost small">Open saved folder</button>
+          </div>
+        </div>
+        <div id="mom" class="markdown">
+          <p class="muted">When you stop a call, the minutes (summary, decisions, action items, next steps and a follow-up email) are written here and saved to disk.</p>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="settingsDlg">
+      <form method="dialog" id="settingsForm">
+        <h2>Settings</h2>
+
+        <fieldset>
+          <legend>API keys (stored encrypted on this PC)</legend>
+          <label>Anthropic API key <small id="anthropicKeyStatus"></small>
+            <input type="password" id="anthropicKey" placeholder="sk-ant-…  (leave blank to keep current)" autocomplete="off" />
+          </label>
+          <label>DeepSeek API key <small id="deepseekKeyStatus"></small>
+            <input type="password" id="deepseekKey" placeholder="sk-…  (leave blank to keep current)" autocomplete="off" />
+          </label>
+          <div class="row">
+            <button type="button" class="ghost small" id="clearAnthropic">Remove saved Anthropic key</button>
+            <button type="button" class="ghost small" id="clearDeepseek">Remove saved DeepSeek key</button>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Which AI does what</legend>
+          <div class="grid2">
+            <label>Live insights
+              <select id="liveProvider"><option value="deepseek">DeepSeek</option><option value="anthropic">Claude</option></select>
+            </label>
+            <label>Ask box
+              <select id="askProvider"><option value="deepseek">DeepSeek</option><option value="anthropic">Claude</option></select>
+            </label>
+            <label>Minutes of meeting
+              <select id="momProvider"><option value="anthropic">Claude</option><option value="deepseek">DeepSeek</option></select>
+            </label>
+            <label>Live refresh (seconds)
+              <input type="number" id="liveIntervalSec" min="15" max="600" />
+            </label>
+            <label>Claude model <input id="anthropicModel" /></label>
+            <label>Claude effort
+              <select id="anthropicEffort">
+                <option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option>
+              </select>
+            </label>
+            <label>DeepSeek model <input id="deepseekModel" /></label>
+            <label>DeepSeek base URL <input id="deepseekBaseUrl" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Speech recognition (local, offline)</legend>
+          <div class="grid2">
+            <label>Whisper model
+              <select id="whisperModel">
+                <option value="Xenova/whisper-tiny">tiny (fastest, least accurate)</option>
+                <option value="Xenova/whisper-base">base (balanced)</option>
+                <option value="Xenova/whisper-small">small (more accurate, slower)</option>
+                <option value="Xenova/whisper-base.en">base.en (English only)</option>
+                <option value="Xenova/whisper-small.en">small.en (English only)</option>
+              </select>
+            </label>
+            <label>Language (blank = auto)
+              <input id="whisperLanguage" placeholder="english" />
+            </label>
+            <label>Run models on
+              <select id="computeDevice">
+                <option value="auto">Auto (graphics card if it works)</option>
+                <option value="gpu">Graphics card (DirectML)</option>
+                <option value="cpu">CPU only</option>
+              </select>
+            </label>
+            <label>Silence threshold
+              <input type="number" id="silenceThreshold" step="0.001" min="0.001" max="0.1" />
+            </label>
+            <label>Save folder <input id="saveDir" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Speaker separation (call audio, local)</legend>
+          <div class="grid2">
+            <label>Separate other people
+              <select id="separateSpeakers">
+                <option value="on">On (User 1, User 2, …)</option>
+                <option value="off">Off (everyone is "Others")</option>
+              </select>
+            </label>
+            <label>People on the other side (0 = auto)
+              <input type="number" id="maxOtherSpeakers" min="0" max="20" step="1" />
+            </label>
+            <label>Voice match threshold
+              <input type="number" id="speakerThreshold" min="0.5" max="0.99" step="0.01" />
+            </label>
+          </div>
+          <small class="muted">Raise the threshold if two people share one label; lower it if one person is split into several users.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Microphone</legend>
+          <label>Follow my mute button in the call
+            <select id="followCallMute">
+              <option value="on">On: record my voice only while I'm unmuted in the call</option>
+              <option value="off">Off: always record my mic</option>
+            </select>
+          </label>
+          <small class="muted">Works with Teams, Zoom, Google Meet (Chrome, Edge, Brave, Firefox), WhatsApp, Slack, Webex and Discord by reading the call app's mute button. If no call app is found, your mic is recorded. You can always pause it yourself with the Mic button.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Screen reading (sent to Claude)</legend>
+          <div class="grid2">
+            <label>Read my screen during calls
+              <select id="screenReading">
+                <option value="on">On</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
+            <label>Check every (seconds)
+              <input type="number" id="screenIntervalSec" min="10" max="300" step="1" />
+            </label>
+            <label>Screen model <input id="screenModel" placeholder="claude-haiku-5-5" /></label>
+          </div>
+          <small class="muted">A screenshot of your main screen is sent to Claude only when it has changed. Screenshots are not saved; the notes are saved with the call. This window itself is never captured: it is hidden from screen sharing, recorders and screenshots.</small>
+        </fieldset>
+
+        <menu>
+          <button value="cancel" class="ghost">Cancel</button>
+          <button id="saveSettingsBtn" value="save" class="primary">Save</button>
+        </menu>
+      </form>
+    </dialog>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <script src="../../node_modules/marked/lib/marked.umd.js"></script>
+    <script src="../../node_modules/dompurify/dist/purify.min.js"></script>
+    <script src="audio.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

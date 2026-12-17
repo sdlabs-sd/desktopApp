@@ -1,0 +1,22 @@
+{
+  "name": "call-assistant",
+  "version": "0.1.0",
+  "description": "Desktop call copilot: live transcription, live AI suggestions, and minutes of meeting",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "check": "node --check src/main/main.js && node --check src/main/llm.js && node --check src/main/keys.js && node --check src/main/settings.js && node --check src/main/prompts.js && node --check src/main/mutewatch.js && node --check src/main/systemaudio.js && node --check src/preload.js && node --check src/renderer/app.js && node --check src/renderer/audio.js && node --check src/main/transcriber.mjs",
+    "debug": "node scripts/start.js --debug"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@huggingface/transformers": "^4.3.2",
+    "dompurify": "^3.5.0",
+    "dotenv": "^18.0.10",
+    "marked": "^18.3.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0"
+  },
+  "private": true
+}
